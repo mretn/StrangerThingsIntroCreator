@@ -6,11 +6,11 @@ import makeTheStrangerIntro from 'makeTheStrangerIntro';
 import browser from './browser';
 import * as Sentry from '@sentry/browser';
 
-import downloadVideo from './downloadVideo';
 import ajaxErrorFunction from './errorFunction';
 import verifyBrowser from './verifyBrowser';
 import swal from './swal';
 import { postUrl, getUrl } from './urls';
+import { exportVideo, downloadBlob } from './exportVideo';
 
 // Sentry.init({
 //     dsn: "https://937fa992cecf4a2c9d0c3066f99e463e@sentry.io/1536429",
@@ -240,7 +240,16 @@ class App extends React.Component {
             return;
         }
 
-        downloadVideo(openingKey);
+        exportVideo(this.state.opening).then((blob) => {
+            downloadBlob(blob, `stranger-things-intro-${this.state.opening.logo.replace(/\s+/g, '_').toLowerCase()}.webm`);
+        }).catch((err) => {
+            swal({
+                title: '<h2>Export failed</h2>',
+                html: '<p>Could not render the video in your browser. Try again in Chrome or Firefox.</p>',
+                confirmButtonText: "OK",
+            });
+            console.error(err);
+        });
     }
 
     handleInputChange = (e)=>{
@@ -249,7 +258,7 @@ class App extends React.Component {
         this.setState(opening);
     }
 
-    componentDidUpdate(prevProps, prevState){
+    componentDidUpdate(prevProps, prevState) {
         if(this.state.opening.logo !== prevState.opening.logo && this.refs.logo){
             this.refs.logo.value = this.state.opening.logo;
         }

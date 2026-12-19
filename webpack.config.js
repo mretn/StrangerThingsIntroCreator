@@ -19,16 +19,12 @@ module.exports = {
   module: {
     loaders: [
       { test: /\.json$/, loader: 'json-loader'},
-      { test: /\.js[x]?$/, exclude: /(node_modules|bower_components)\//, loader: 'babel-loader'},
+      { test: /\.js[x]?$/, exclude: /node_modules|bower_components/, loader: 'babel-loader'},
       { test: /\.(ttf.*|eot.*|woff.*|ogg|mp3)$/, loader: 'file-loader'},
       { test: /.(png|jpe?g|gif|svg.*)$/, loader: 'file-loader!img-loader?optimizationLevel=7&progressive=true'},
       {
         test: /\.css$/,
         loader: cssExtractTextPlugin.extract('style-loader', 'css-loader!postcss-loader'),
-      },
-      {
-        test: /\.scss$/,
-        loader: cssExtractTextPlugin.extract('style-loader', 'css-loader!sass-loader'),
       },
       {
         test: /\.html$/,
