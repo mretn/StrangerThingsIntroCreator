@@ -243,26 +243,20 @@ export const exportViaMediaRecorder = (opening, durationMs = DEFAULT_DURATION_MS
  * @param {number} durationMs - Export duration in ms
  * @returns {Promise<Blob>}
  */
-export const exportVideo = async (opening, durationMs = DEFAULT_DURATION_MS) => {
+export const exportVideo = (opening, durationMs = DEFAULT_DURATION_MS) => {
   const path = chooseExportPath();
 
   if (!path) {
-    throw new Error(
+    const err = new Error(
       'MediaRecorder is not supported in this browser. Please use Chrome, Firefox, or Edge to export video.',
     );
+    return Promise.reject(err);
   }
 
-  try {
-    switch (path) {
-      case 'mediarecorder':
-        return await exportViaMediaRecorder(opening, durationMs);
-      default:
-        throw new Error(`Unknown export path: ${path}`);
-    }
-  } catch (err) {
+  return exportViaMediaRecorder(opening, durationMs).catch((err) => {
     Sentry.captureException(err, { tags: { component: 'exportVideo', path } });
     throw err;
-  }
+  });
 };
 
 /**
