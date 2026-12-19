@@ -15,9 +15,6 @@ https://github.com/mretn/StrangerThingsIntroCreator
 ## Prerequisites
 
 - **Node.js** — v16 or newer (the project was originally developed on Node 8 but works on modern LTS)
-- **npm** (bundled with Node) — or [yarn](https://yarnpkg.com/) if you prefer
-
-No Python, no C++ build tools, no FFmpeg. Everything runs in the browser.
 
 ## Getting started
 
