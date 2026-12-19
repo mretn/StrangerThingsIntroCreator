@@ -83,7 +83,16 @@ class App extends React.Component {
                 window.loadedOpening = {...opening};
                 this.setState({opening,download: true});
                 if(this.props.download) {
-                    downloadVideo(props.hash);
+                    exportVideo(window.loadedOpening).then((blob) => {
+                        downloadBlob(blob, `stranger-things-intro-${window.loadedOpening.logo.replace(/\s+/g, '_').toLowerCase()}.webm`);
+                    }).catch((err) => {
+                        swal({
+                            title: '<h2>Export failed</h2>',
+                            html: '<p>Could not render the video in your browser. Try again in Chrome or Firefox.</p>',
+                            confirmButtonText: "OK",
+                        });
+                        console.error(err);
+                    });
                 }
                },
                 error: ajaxErrorFunction('Error when try to load the intro '+props.hash)
