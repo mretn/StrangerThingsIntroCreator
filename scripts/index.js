@@ -10,7 +10,7 @@ import ajaxErrorFunction from './errorFunction';
 import verifyBrowser from './verifyBrowser';
 import swal from './swal';
 import { postUrl, getUrl } from './urls';
-import { exportVideo, downloadBlob } from './exportVideo';
+import { exportVideo, downloadBlob, DEFAULT_DURATION_MS } from './exportVideo';
 
 // Sentry.init({
 //     dsn: "https://937fa992cecf4a2c9d0c3066f99e463e@sentry.io/1536429",
@@ -83,9 +83,29 @@ class App extends React.Component {
                 window.loadedOpening = {...opening};
                 this.setState({opening,download: true});
                 if(this.props.download) {
-                    exportVideo(window.loadedOpening).then((blob) => {
+                    // Show export progress modal
+                    const exportModal = swal({
+                        title: 'Exporting video...',
+                        html: '<div class="export-progress" style="width: 100%; height: 20px; background: #222; margin-top: 12px; border-radius: 3px;"><div class="export-progress-fill" style="width: 0%; height: 100%; background: #C11B1F; border-radius: 3px;"></div></div><div class="export-progress-text" style="margin-top: 8px; font-size: 14px; text-align: center;">0%</div>',
+                        showCancelButton: false,
+                        allowOutsideClick: false,
+                        allowEscapeKey: false,
+                        showConfirmButton: false,
+                        onBeforeOpen: () => {
+                            swal.showLoading();
+                        },
+                    });
+
+                    exportVideo(window.loadedOpening, DEFAULT_DURATION_MS, (progress) => {
+                        const fill = document.querySelector('.export-progress-fill');
+                        const text = document.querySelector('.export-progress-text');
+                        if (fill) fill.style.width = progress + '%';
+                        if (text) text.textContent = Math.round(progress) + '%';
+                    }).then((blob) => {
+                        swal.close();
                         downloadBlob(blob, `stranger-things-intro-${window.loadedOpening.logo.replace(/\s+/g, '_').toLowerCase()}.webm`);
                     }).catch((err) => {
+                        swal.close();
                         swal({
                             title: '<h2>Export failed</h2>',
                             html: '<p>Could not render the video in your browser. Try again in Chrome or Firefox.</p>',
@@ -249,9 +269,29 @@ class App extends React.Component {
             return;
         }
 
-        exportVideo(this.state.opening).then((blob) => {
+        // Show export progress modal
+        const exportModal = swal({
+            title: 'Exporting video...',
+            html: '<div class="export-progress" style="width: 100%; height: 20px; background: #222; margin-top: 12px; border-radius: 3px;"><div class="export-progress-fill" style="width: 0%; height: 100%; background: #C11B1F; border-radius: 3px;"></div></div><div class="export-progress-text" style="margin-top: 8px; font-size: 14px; text-align: center;">0%</div>',
+            showCancelButton: false,
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            showConfirmButton: false,
+            onBeforeOpen: () => {
+                swal.showLoading();
+            },
+        });
+
+        exportVideo(this.state.opening, DEFAULT_DURATION_MS, (progress) => {
+            const fill = document.querySelector('.export-progress-fill');
+            const text = document.querySelector('.export-progress-text');
+            if (fill) fill.style.width = progress + '%';
+            if (text) text.textContent = Math.round(progress) + '%';
+        }).then((blob) => {
+            swal.close();
             downloadBlob(blob, `stranger-things-intro-${this.state.opening.logo.replace(/\s+/g, '_').toLowerCase()}.webm`);
         }).catch((err) => {
+            swal.close();
             swal({
                 title: '<h2>Export failed</h2>',
                 html: '<p>Could not render the video in your browser. Try again in Chrome or Firefox.</p>',

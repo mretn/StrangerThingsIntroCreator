@@ -6,25 +6,26 @@
  *
  * Strategy — feature detection, never user-agent sniffing:
  *
- * 1. MediaRecorder + canvas captureStream (Chrome, Firefox, Edge, Safari 14+) → WebM
- * 2. If MediaRecorder is unavailable → error with suggestion to use a modern browser
+ * 1. html2canvas DOM snapshots + canvas.captureStream() → WebM
+ *    Captures the actual rendered intro DOM (pixel-perfect match to what
+ *    the user sees) frame by frame.
+ * 2. Background music (assets/music.mp3) is mixed in via Web Audio API
+ *    createMediaStreamDestination() and combined with the video track.
+ * 3. Progress is reported via an onProgress callback for a SweetAlert2 modal.
  *
- * The intro is rendered to a canvas using Canvas 2D, driven by the same opening
- * data (logo + credits) as the DOM preview. No server, no queue, no payment —
- * the video is encoded entirely in the browser.
+ * No server, no queue, no payment — the video is encoded entirely in the
+ * browser with sound.
  */
 
+import html2canvas from 'html2canvas';
+import musicPath from '../assets/music.mp3';
 import * as Sentry from '@sentry/browser';
 
 const CANVAS_WIDTH = 1920;
 const CANVAS_HEIGHT = 1080;
-const FPS = 60;
+const TARGET_FPS = 24;
+export const DEFAULT_DURATION_MS = 150000; // ~2 min 30 s full intro sequence
 
-// Full Stranger Things intro sequence ≈ 2 min 30 s
-const DEFAULT_DURATION_MS = 150000;
-
-const COLOR_TITLE = '#C11B1F';
-const COLOR_CREDITS = '#A8A6A7';
 const COLOR_BG = '#000000';
 
 // ---------------------------------------------------------------------------
@@ -42,146 +43,91 @@ export const chooseExportPath = () => {
 };
 
 // ---------------------------------------------------------------------------
-// Canvas-based intro renderer (mirrors the DOM preview timing)
+// Main entry point
 // ---------------------------------------------------------------------------
 
 /**
- * Draw one frame of the intro to a CanvasRenderingContext2D.
- * `t` = elapsed ms since intro start. `opening` = logo + credits data.
+ * Export the intro as a video file using the best available browser path.
+ * Returns a Promise<Blob>.
+ *
+ * @param {Object} opening - Opening data (logo, credits0..13)
+ * @param {number} durationMs - Export duration in ms
+ * @param {Function} onProgress - Callback(percent: number) called during export
+ * @returns {Promise<Blob>}
  */
-export const drawIntroFrame = (ctx, t, opening) => {
-  const w = CANVAS_WIDTH;
-  const h = CANVAS_HEIGHT;
-
-  // Background
-  ctx.fillStyle = COLOR_BG;
-  ctx.fillRect(0, 0, w, h);
-
-  const logo = (opening && opening.logo) || 'STRANGER\nTHINGS';
-  const brk = logo.indexOf('\n');
-  const word1 = brk === -1 ? logo : logo.substring(0, brk).toUpperCase();
-  const word2 = brk === -1 ? '' : logo.substring(brk + 1).toUpperCase();
-
-  // --- Timing (mirrors strangerScript.js startAnimation) ---
-  const creditsMs = 3000;
-  const scenesMs = [creditsMs, creditsMs * 2, creditsMs, creditsMs, creditsMs, creditsMs, creditsMs * 2, 19500];
-
-  let offset = 0;
-  let sceneIdx = -1;
-  for (let i = 0; i < scenesMs.length; i++) {
-    if (t >= offset && t < offset + scenesMs[i]) {
-      sceneIdx = i;
-      break;
-    }
-    offset += scenesMs[i];
-  }
-
-  // --- Scene letters (A N R S G I A T H N G) ---
-  const sceneLetters = ['A', 'N', 'R', 'S', 'G', 'I', 'A', 'T', 'H', 'N', 'G'];
-  if (sceneIdx >= 0 && sceneIdx < sceneLetters.length) {
-    const sceneProgress = (t - offset) / scenesMs[sceneIdx];
-    const alpha = Math.min(1, sceneProgress * 3);
-    ctx.save();
-    ctx.translate(w / 2, h / 2);
-    ctx.font = 'bold 240px ITC-Avant-Garde-Gothic, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.85})`;
-    ctx.strokeStyle = COLOR_TITLE;
-    ctx.lineWidth = 6;
-    ctx.strokeText(sceneLetters[sceneIdx], 0, 0);
-    ctx.fillText(sceneLetters[sceneIdx], 0, 0);
-    ctx.restore();
-  }
-
-  // --- Full title (STRANGER THINGS) ---
-  const titleStart = scenesMs.reduce((a, b) => a + b, 0);
-  if (t >= titleStart) {
-    const titleProgress = Math.min(1, (t - titleStart) / 3000);
-    const ty = h / 2 - 100 - (1 - titleProgress) * 200;
-    ctx.save();
-    ctx.translate(w / 2, ty);
-    ctx.font = 'bold 120px BenguiatITCW01-BoldCn, ITC-Avant-Garde-Gothic, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeStyle = COLOR_TITLE;
-    ctx.lineWidth = 8;
-    ctx.strokeText(word1, 0, -40);
-    ctx.fillStyle = COLOR_TITLE;
-    ctx.fillText(word1, 0, -40);
-    ctx.strokeText(word2, 0, 40);
-    ctx.fillText(word2, 0, 40);
-    ctx.restore();
-  }
-
-  // --- Scrolling credits ---
-  const credits = [
-    opening && opening.credits0 ? opening.credits0 : 'A NETFLIX ORIGINAL SERIES',
-    opening && opening.credits1 ? opening.credits1 : 'WINONA RYDER',
-    opening && opening.credits2 ? opening.credits2 : 'DAVID HARBOUR',
-    opening && opening.credits3 ? opening.credits3 : 'FINN WOLFHARD\nMILLIE BOBBY BROWN',
-    opening && opening.credits4 ? opening.credits4 : 'GATEN MATARAZZO\nCALEB McLAUGHLIN',
-    opening && opening.credits5 ? opening.credits5 : 'NATALIA DYER\nCHARLIE HEATON',
-    opening && opening.credits6 ? opening.credits6 : 'CARA BUONO',
-    opening && opening.credits7 ? opening.credits7 : 'And\nMATTHEW MODINE',
-    opening && opening.credits8 ? opening.credits8 : 'Co-Executive Producer\nIAIN PATERSON',
-    opening && opening.credits9 ? opening.credits9 : 'Executive Producer\nKARL GAJDUSEK',
-    opening && opening.credits10 ? opening.credits10 : 'Executive Producers\nCINDY HOLLAND\nBRIAN WRIGHT\nMATT THUNELL',
-    opening && opening.credits11 ? opening.credits11 : 'Executive Producers\nSHAWN LEVY\nDAN COHEN',
-    opening && opening.credits12 ? opening.credits12 : 'Executive Producers\nTHE DUFFER BROTHERS',
-    opening && opening.credits13 ? opening.credits13 : 'Created By\nTHE DUFFER BROTHERS',
-  ];
-
-  const creditStart = titleStart + 3000;
-  if (t >= creditStart) {
-    const creditElapsed = t - creditStart;
-    const creditSpeed = 2.2;
-    const lineHeight = 90;
-    const startY = h + 100;
-
-    ctx.save();
-    ctx.translate(w / 2, startY - creditElapsed * creditSpeed);
-    ctx.font = 'bold 48px ITC-Avant-Garde-Gothic, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    credits.forEach((credit, i) => {
-      const lines = credit.split('\n');
-      lines.forEach((line, j) => {
-        const y = i * lineHeight + j * 56 - lineHeight / 2;
-        const alpha = Math.max(0, Math.min(1, 1 - Math.abs(y) / 400));
-        ctx.fillStyle = `rgba(168, 166, 167, ${alpha})`;
-        ctx.fillText(line, 0, y);
-      });
-    });
-    ctx.restore();
-  }
-};
-
-// ---------------------------------------------------------------------------
-// Path 1: MediaRecorder → WebM
-// ---------------------------------------------------------------------------
-
-export const exportViaMediaRecorder = (opening, durationMs = DEFAULT_DURATION_MS) => {
+export const exportVideo = (opening, durationMs = DEFAULT_DURATION_MS, onProgress) => {
   return new Promise((resolve, reject) => {
     try {
+      // ------------------------------------------------------------------
+      // 1. Set up canvas for rendering frames
+      // ------------------------------------------------------------------
       const canvas = document.createElement('canvas');
       canvas.width = CANVAS_WIDTH;
       canvas.height = CANVAS_HEIGHT;
       const ctx = canvas.getContext('2d');
 
-      let stream;
+      ctx.fillStyle = COLOR_BG;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+      // ------------------------------------------------------------------
+      // 2. Capture video stream from canvas
+      // ------------------------------------------------------------------
+      const stream = canvas.captureStream(TARGET_FPS);
+
+      // ------------------------------------------------------------------
+      // 3. Set up background music audio stream
+      // ------------------------------------------------------------------
+      let audioTrack = null;
+      let audioCtx = null;
+      let audioElement = null;
+
       try {
-        stream = canvas.captureStream(FPS);
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        audioElement = document.createElement('audio');
+        audioElement.src = musicPath;
+        audioElement.crossOrigin = 'anonymous';
+        audioElement.preload = 'auto';
+
+        // Resume AudioContext (required by browser autoplay policy)
+        const resumeAudio = () => {
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+        };
+        resumeAudio();
+
+        const audioSource = audioCtx.createMediaElementSource(audioElement);
+        const audioDest = audioCtx.createMediaStreamDestination();
+        audioSource.connect(audioDest);
+
+        audioElement.play().catch(() => {
+          // Autoplay may be blocked; continue without audio
+        });
+
+        const tracks = audioDest.stream.getAudioTracks();
+        if (tracks.length > 0) {
+          audioTrack = tracks[0];
+        }
       } catch (e) {
-        reject(new Error('Canvas captureStream not supported'));
-        return;
+        // Audio is optional — continue without it
+        console.warn('Audio setup failed:', e);
       }
 
+      // ------------------------------------------------------------------
+      // 4. Combine video + audio tracks into one MediaStream
+      // ------------------------------------------------------------------
+      const videoTrack = stream.getVideoTracks()[0];
+      const combinedTracks = [videoTrack];
+      if (audioTrack) combinedTracks.push(audioTrack);
+      const combinedStream = new MediaStream(combinedTracks);
+
+      // ------------------------------------------------------------------
+      // 5. MediaRecorder
+      // ------------------------------------------------------------------
       const mimeType = 'video/webm; codecs=vp9';
       const recorder = MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(mimeType)
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+        ? new MediaRecorder(combinedStream, { mimeType })
+        : new MediaRecorder(combinedStream);
       const chunks = [];
 
       recorder.ondataavailable = (e) => {
@@ -189,73 +135,81 @@ export const exportViaMediaRecorder = (opening, durationMs = DEFAULT_DURATION_MS
       };
 
       recorder.onstop = () => {
+        // Clean up audio
+        if (audioElement) {
+          audioElement.pause();
+          audioElement.src = '';
+        }
+        if (audioCtx && audioCtx.state !== 'closed') {
+          audioCtx.close();
+        }
+
         const blob = new Blob(chunks, { type: 'video/webm' });
         resolve(blob);
       };
 
       recorder.onerror = () => {
+        if (audioElement) audioElement.pause();
+        if (audioCtx && audioCtx.state !== 'closed') audioCtx.close();
         reject(new Error('MediaRecorder failed'));
       };
 
+      // ------------------------------------------------------------------
+      // 6. Frame capture loop via html2canvas DOM snapshots
+      // ------------------------------------------------------------------
       let startTime = null;
-      let animId = null;
+      let stopped = false;
 
-      const animate = (now) => {
-        if (!startTime) startTime = now;
-        const t = now - startTime;
+      const captureFrame = async () => {
+        if (stopped) return;
+
+        if (!startTime) startTime = Date.now();
+        const t = Date.now() - startTime;
+
+        // Report progress
+        if (onProgress) {
+          onProgress(Math.min(100, (t / durationMs) * 100));
+        }
 
         if (t >= durationMs) {
           recorder.stop();
-          cancelAnimationFrame(animId);
+          stopped = true;
           return;
         }
 
-        ctx.fillStyle = COLOR_BG;
-        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-        drawIntroFrame(ctx, t, opening);
+        // Capture the actual rendered intro DOM to canvas
+        const introEl = document.querySelector('#StrangerIntro');
+        if (introEl) {
+          try {
+            const captured = await html2canvas(introEl, {
+              width: CANVAS_WIDTH,
+              height: CANVAS_HEIGHT,
+              useCORS: true,
+              logging: false,
+              backgroundColor: COLOR_BG,
+            });
+            ctx.drawImage(captured, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+          } catch (e) {
+            // Continue with previous frame on canvas
+          }
+        }
 
-        animId = requestAnimationFrame(animate);
+        requestAnimationFrame(captureFrame);
       };
 
       recorder.start();
-      animId = requestAnimationFrame(animate);
+      captureFrame();
 
+      // Safety timeout
       setTimeout(() => {
+        stopped = true;
         if (recorder.state !== 'inactive') recorder.stop();
-        cancelAnimationFrame(animId);
-      }, durationMs + 5000);
+      }, durationMs + 10000);
 
     } catch (err) {
+      Sentry.captureException(err, { tags: { component: 'exportVideo' } });
       reject(err);
     }
-  });
-};
-
-// ---------------------------------------------------------------------------
-// Main entry point
-// ---------------------------------------------------------------------------
-
-/**
- * Export the intro as a video file using the best available browser path.
- * Returns a Blob.
- *
- * @param {Object} opening - Opening data (logo, credits0..13)
- * @param {number} durationMs - Export duration in ms
- * @returns {Promise<Blob>}
- */
-export const exportVideo = (opening, durationMs = DEFAULT_DURATION_MS) => {
-  const path = chooseExportPath();
-
-  if (!path) {
-    const err = new Error(
-      'MediaRecorder is not supported in this browser. Please use Chrome, Firefox, or Edge to export video.',
-    );
-    return Promise.reject(err);
-  }
-
-  return exportViaMediaRecorder(opening, durationMs).catch((err) => {
-    Sentry.captureException(err, { tags: { component: 'exportVideo', path } });
-    throw err;
   });
 };
 
