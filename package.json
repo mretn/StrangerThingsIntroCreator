@@ -46,7 +46,6 @@
     "extract-text-webpack-plugin": "^1.0.1",
     "file-loader": "^0.8.4",
     "html-loader": "^0.4.3",
-    "img-loader": "^1.1.0",
     "indexhtml-webpack-plugin": "^0.1.9",
     "json-loader": "^0.5.2",
     "postcss": "^5.2.0",
