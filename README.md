@@ -8,6 +8,10 @@ Create your own Stranger Things opening animation and export the video — entir
 
 https://strangerthingsintrocreator.kassellabs.io/
 
+## Repository
+
+https://github.com/mretn/StrangerThingsIntroCreator
+
 ## Prerequisites
 
 - **Node.js** — v16 or newer (the project was originally developed on Node 8 but works on modern LTS)
@@ -66,6 +70,18 @@ npx http-server dist
 ```
 
 Open `http://localhost:8080` (or whatever port your server uses) in the browser.
+
+### GitHub Pages
+
+This repo includes a GitHub Actions workflow (`.github/workflows/deploy.yml`) that builds and deploys to GitHub Pages automatically on every push to `master`. The build output (`dist/`) is published to the `gh-pages` branch.
+
+To enable it:
+
+1. Go to the repository on GitHub → **Settings** → **Pages**
+2. Under **Build and deployment** → **Source**, select **GitHub Actions**
+3. Push to `master` — the workflow will build and deploy automatically
+
+Your site will be available at `https://mretn.github.io/StrangerThingsIntroCreator/`.
 
 ### Notes
 
