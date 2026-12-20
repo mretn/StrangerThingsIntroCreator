@@ -160,7 +160,7 @@ export const exportVideo = (opening, durationMs = DEFAULT_DURATION_MS, onProgres
       let startTime = null;
       let stopped = false;
 
-      const captureFrame = async () => {
+      const captureFrame = () => {
         if (stopped) return;
 
         if (!startTime) startTime = Date.now();
@@ -180,21 +180,22 @@ export const exportVideo = (opening, durationMs = DEFAULT_DURATION_MS, onProgres
         // Capture the actual rendered intro DOM to canvas
         const introEl = document.querySelector('#StrangerIntro');
         if (introEl) {
-          try {
-            const captured = await html2canvas(introEl, {
-              width: CANVAS_WIDTH,
-              height: CANVAS_HEIGHT,
-              useCORS: true,
-              logging: false,
-              backgroundColor: COLOR_BG,
-            });
+          html2canvas(introEl, {
+            width: CANVAS_WIDTH,
+            height: CANVAS_HEIGHT,
+            useCORS: true,
+            logging: false,
+            backgroundColor: COLOR_BG,
+          }).then((captured) => {
             ctx.drawImage(captured, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-          } catch (e) {
+            requestAnimationFrame(captureFrame);
+          }).catch(() => {
             // Continue with previous frame on canvas
-          }
+            requestAnimationFrame(captureFrame);
+          });
+        } else {
+          requestAnimationFrame(captureFrame);
         }
-
-        requestAnimationFrame(captureFrame);
       };
 
       recorder.start();
