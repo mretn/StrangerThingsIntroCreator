@@ -135,6 +135,10 @@ export const exportVideo = (opening, durationMs = DEFAULT_DURATION_MS, onProgres
       };
 
       recorder.onstop = () => {
+        // Restore visibility if we un-hid it
+        if (introEl && wasHidden) {
+          introEl.classList.add('hide');
+        }
         // Clean up audio
         if (audioElement) {
           audioElement.pause();
@@ -157,6 +161,13 @@ export const exportVideo = (opening, durationMs = DEFAULT_DURATION_MS, onProgres
       // ------------------------------------------------------------------
       // 6. Frame capture loop via html2canvas DOM snapshots
       // ------------------------------------------------------------------
+      // Ensure the intro element is visible for html2canvas capture
+      const introEl = document.querySelector('#StrangerIntro');
+      const wasHidden = introEl && introEl.classList.contains('hide');
+      if (introEl && wasHidden) {
+        introEl.classList.remove('hide');
+      }
+
       let startTime = null;
       let stopped = false;
 
@@ -178,9 +189,9 @@ export const exportVideo = (opening, durationMs = DEFAULT_DURATION_MS, onProgres
         }
 
         // Capture the actual rendered intro DOM to canvas
-        const introEl = document.querySelector('#StrangerIntro');
-        if (introEl) {
-          html2canvas(introEl, {
+        const currentIntro = document.querySelector('#StrangerIntro');
+        if (currentIntro) {
+          html2canvas(currentIntro, {
             width: CANVAS_WIDTH,
             height: CANVAS_HEIGHT,
             useCORS: true,
